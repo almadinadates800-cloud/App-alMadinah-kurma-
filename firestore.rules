@@ -1,0 +1,243 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'almadinadates800@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll([
+        'storeName', 'tagline', 'ownerWhatsApp', 'address',
+        'bankName', 'bankAccountNumber', 'bankAccountHolder', 'paymentNote', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'storeName', 'tagline', 'ownerWhatsApp', 'address',
+        'bankName', 'bankAccountNumber', 'bankAccountHolder', 'paymentNote', 'updatedAt'
+      ])
+      && data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 100
+      && data.tagline is string && data.tagline.size() <= 200
+      && data.ownerWhatsApp is string && data.ownerWhatsApp.size() >= 8 && data.ownerWhatsApp.size() <= 25 && data.ownerWhatsApp.matches('^[0-9+\\-\\s]+$')
+      && data.address is string && data.address.size() <= 300
+      && data.bankName is string && data.bankName.size() <= 80
+      && data.bankAccountNumber is string && data.bankAccountNumber.size() <= 60
+      && data.bankAccountHolder is string && data.bankAccountHolder.size() <= 120
+      && data.paymentNote is string && data.paymentNote.size() <= 400
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+        'name', 'category', 'description', 'imageUrl', 'hasCustomPhoto',
+        'photoVersion', 'isActive', 'sortOrder', 'variants', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'name', 'category', 'description', 'imageUrl', 'hasCustomPhoto',
+        'photoVersion', 'isActive', 'sortOrder', 'variants', 'createdAt', 'updatedAt'
+      ])
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+      && data.category in ['Susu Kurma', 'Teh & Creamy', 'Jamu & Herbal', 'Kopi & Spesial', 'Air Zamzam']
+      && data.description is string && data.description.size() <= 400
+      && data.imageUrl is string && data.imageUrl.size() <= 500
+      && data.hasCustomPhoto is bool
+      && data.photoVersion is number && data.photoVersion >= 0
+      && data.isActive is bool
+      && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+      && data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 10
+      && data.variants[0] is map
+      && data.variants[0].keys().hasAll(['id', 'label', 'price', 'stock', 'costPrice'])
+      && data.variants[0].keys().hasOnly(['id', 'label', 'price', 'stock', 'costPrice'])
+      && data.variants[0].id is string && data.variants[0].id.size() >= 1 && data.variants[0].id.size() <= 64
+      && data.variants[0].label is string && data.variants[0].label.size() >= 1 && data.variants[0].label.size() <= 40
+      && data.variants[0].price is number && data.variants[0].price >= 0 && data.variants[0].price <= 10000000
+      && data.variants[0].stock is number && data.variants[0].stock >= 0 && data.variants[0].stock <= 1000000
+      && data.variants[0].costPrice is number && data.variants[0].costPrice >= 0 && data.variants[0].costPrice <= 10000000
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidProductPhoto(data) {
+      return data.keys().hasAll(['dataUrl', 'updatedAt'])
+      && data.keys().hasOnly(['dataUrl', 'updatedAt'])
+      && data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 450000
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+        'orderNumber', 'customerName', 'customerPhone', 'customerAddress', 'deliveryNotes',
+        'items', 'subtotal', 'shippingCost', 'discount', 'total', 'estimatedProfit',
+        'status', 'paymentMethod', 'ownerNotes', 'stockDeducted', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'orderNumber', 'customerName', 'customerPhone', 'customerAddress', 'deliveryNotes',
+        'items', 'subtotal', 'shippingCost', 'discount', 'total', 'estimatedProfit',
+        'status', 'paymentMethod', 'ownerNotes', 'stockDeducted', 'createdAt', 'updatedAt'
+      ])
+      && data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40 && data.orderNumber.matches('^[A-Za-z0-9\\-]+$')
+      && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+      && data.customerPhone is string && data.customerPhone.size() >= 8 && data.customerPhone.size() <= 25 && data.customerPhone.matches('^[0-9+\\-\\s]+$')
+      && data.customerAddress is string && data.customerAddress.size() >= 5 && data.customerAddress.size() <= 500
+      && data.deliveryNotes is string && data.deliveryNotes.size() <= 400
+      && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+      && data.items[0] is map
+      && data.items[0].keys().hasAll(['productId', 'productName', 'variantId', 'variantLabel', 'unitPrice', 'costPrice', 'qty', 'lineTotal'])
+      && data.items[0].keys().hasOnly(['productId', 'productName', 'variantId', 'variantLabel', 'unitPrice', 'costPrice', 'qty', 'lineTotal'])
+      && data.items[0].productId is string && data.items[0].productId.size() >= 1 && data.items[0].productId.size() <= 128
+      && data.items[0].productName is string && data.items[0].productName.size() >= 1 && data.items[0].productName.size() <= 120
+      && data.items[0].variantId is string && data.items[0].variantId.size() >= 1 && data.items[0].variantId.size() <= 64
+      && data.items[0].variantLabel is string && data.items[0].variantLabel.size() >= 1 && data.items[0].variantLabel.size() <= 40
+      && data.items[0].unitPrice is number && data.items[0].unitPrice >= 0 && data.items[0].unitPrice <= 10000000
+      && data.items[0].costPrice is number && data.items[0].costPrice >= 0 && data.items[0].costPrice <= 10000000
+      && data.items[0].qty is number && data.items[0].qty >= 1 && data.items[0].qty <= 1000
+      && data.items[0].lineTotal is number && data.items[0].lineTotal == data.items[0].unitPrice * data.items[0].qty
+      && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 100000000
+      && data.shippingCost is number && data.shippingCost >= 0 && data.shippingCost <= 10000000
+      && data.discount is number && data.discount >= 0 && data.discount <= 100000000
+      && data.total is number && data.total >= 0 && data.total <= 110000000
+      && data.total == data.subtotal + data.shippingCost - data.discount
+      && data.estimatedProfit is number && data.estimatedProfit >= -100000000 && data.estimatedProfit <= 100000000
+      && data.status in ['menunggu_ongkir', 'menunggu_pembayaran', 'lunas', 'selesai', 'dibatalkan']
+      && data.paymentMethod is string && data.paymentMethod.size() <= 60
+      && data.ownerNotes is string && data.ownerNotes.size() <= 400
+      && data.stockDeducted is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['title', 'category', 'amount', 'date', 'notes', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly(['title', 'category', 'amount', 'date', 'notes', 'createdAt', 'updatedAt'])
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+      && data.category in ['bahan_baku', 'kemasan', 'operasional', 'pengiriman', 'promosi', 'lainnya']
+      && data.amount is number && data.amount > 0 && data.amount <= 500000000
+      && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+      && data.notes is string && data.notes.size() <= 300
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // ---- Collection Rules ----
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /store_settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'main';
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingId) && settingId == 'main'
+        && isValidStoreSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidStoreSettings(incoming()) && isAdmin() && isValidId(settingId) && settingId == 'main'
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'storeName', 'tagline', 'ownerWhatsApp', 'address',
+          'bankName', 'bankAccountNumber', 'bankAccountHolder', 'paymentNote', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (resource == null || existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isAdmin() && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidProduct(incoming()) && isAdmin() && isValidId(productId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['variants', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['hasCustomPhoto', 'photoVersion', 'imageUrl', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'description', 'imageUrl', 'hasCustomPhoto',
+            'photoVersion', 'isActive', 'sortOrder', 'variants', 'updatedAt'
+          ])
+        );
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    match /product_photos/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(productId)
+        && isValidProductPhoto(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidProductPhoto(incoming()) && isAdmin() && isValidId(productId)
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['dataUrl', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    match /orders/{orderId} {
+      // Capability-token invoice viewing by exact >= 20 char ID, no public listing
+      allow get: if isValidId(orderId) && (isAdmin() || orderId.size() >= 20);
+      allow list: if isAdmin();
+      allow create: if isValidId(orderId) && orderId.size() >= 20
+        && isValidOrder(incoming())
+        && incoming().status == 'menunggu_ongkir'
+        && incoming().shippingCost == 0
+        && incoming().discount == 0
+        && incoming().total == incoming().subtotal
+        && incoming().stockDeducted == false
+        && incoming().ownerNotes == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidOrder(incoming()) && isAdmin() && isValidId(orderId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'shippingCost', 'discount', 'total', 'status', 'paymentMethod', 'ownerNotes', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'shippingCost', 'discount', 'total', 'status', 'paymentMethod', 'ownerNotes', 'stockDeducted', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stockDeducted', 'updatedAt'])
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isAdmin() && isValidId(expenseId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidExpense(incoming()) && isAdmin() && isValidId(expenseId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'amount', 'date', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(expenseId);
+    }
+  }
+}
